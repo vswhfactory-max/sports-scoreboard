@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPORTS DAY LIVE SCOREBOARD</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background-color: #07111e;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Top Bar -->
+  <header class="border-b border-slate-800 bg-slate-950/80 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <span class="text-2xl">🏆</span>
+      <div>
+        <h1 class="text-xl md:text-2xl font-bold tracking-wide text-white">SPORTS DAY LIVE</h1>
+        <p class="text-xs text-slate-400">ระบบคะแนนกีฬาสี • ชมพู / เขียว / ส้ม / น้ำเงิน (Firebase Realtime)</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <span id="dbStatusBadge" class="inline-flex items-center gap-2 rounded-full bg-emerald-950 border border-emerald-700/60 px-3 py-1.5 text-xs font-medium text-emerald-300">
+        <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        กำลังเชื่อมต่อ...
+      </span>
+
+      <button id="toggleTvBtn" type="button" class="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2 text-sm font-medium text-white transition">
+        เปิดจอทีวี
+      </button>
+
+      <button id="logoutBtn" type="button" class="hidden rounded-lg bg-rose-950/80 hover:bg-rose-900 border border-rose-700/60 px-3.5 py-2 text-sm font-medium text-rose-200 transition">
+        ออกจากระบบ
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-8 space-y-8">
+    <!-- Login Card (Shown when not logged in and not in TV-only mode) -->
+    <section id="loginSection" class="max-w-md mx-auto rounded-2xl bg-slate-900/90 border border-slate-800 p-6 md:p-8 shadow-2xl">
+      <h2 class="text-xl font-bold text-center text-white mb-6">เข้าสู่ระบบกรรมการ</h2>
+
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label for="emailInput" class="block text-sm text-slate-300 mb-1.5">อีเมล</label>
+          <input
+            id="emailInput"
+            type="email"
+            required
+            value="vs.wh.factory@gmail.com"
+            class="w-full rounded-lg bg-white text-slate-900 px-3.5 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+
+        <div>
+          <label for="passwordInput" class="block text-sm text-slate-300 mb-1.5">รหัสผ่าน</label>
+          <div class="relative">
+            <input
+              id="passwordInput"
+              type="password"
+              required
+              placeholder="กรอกรหัสผ่านกรรมการ"
+              class="w-full rounded-lg bg-slate-950 text-white border border-slate-700 px-3.5 py-2.5 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <button id="togglePasswordBtn" type="button" class="absolute inset-y-0 right-0 px-3 text-slate-400 hover:text-slate-200 text-xs">
+              ดู
+            </button>
+          </div>
+        </div>
+
+        <button
+          id="loginSubmitBtn"
+          type="submit"
+          class="w-full rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 py-2.5 text-sm font-semibold text-white transition"
+        >
+          เข้าสู่ระบบ
+        </button>
+
+        <p id="loginErrorMsg" class="text-sm text-center text-rose-400 min-h-[1.25rem]"></p>
+      </form>
+    </section>
+
+    <!-- Live Scoreboard (Always visible for TV / Public display) -->
+    <section id="scoreboardSection" class="space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg md:text-xl font-bold text-white">กระดานคะแนนรวมเรียลไทม์</h2>
+        <span id="lastUpdatedText" class="text-xs text-slate-400">รอข้อมูลจากฐานข้อมูล...</span>
+      </div>
+
+      <div id="teamsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"></div>
+    </section>
+
+    <!-- Referee Score Controls (Visible only after Firebase Auth login) -->
+    <section id="adminControlsSection" class="hidden rounded-2xl bg-slate-900/90 border border-slate-800 p-6 space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
+        <div>
+          <h2 class="text-lg font-bold text-white">แผงบันทึกคะแนนกรรมการ</h2>
+          <p id="loggedInUserText" class="text-xs text-emerald-400"></p>
+        </div>
+        <button id="resetAllBtn" type="button" class="rounded-lg bg-slate-800 hover:bg-rose-950 border border-slate-700 hover:border-rose-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-rose-200 transition">
+          รีเซ็ตคะแนนทุกสีเป็น 0
+        </button>
+      </div>
+
+      <form id="scoreAdjustForm" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+        <div>
+          <label for="teamSelect" class="block text-xs text-slate-400 mb-1.5">เลือกสี</label>
+          <select id="teamSelect" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm text-white">
+            <option value="pink">สีชมพู</option>
+            <option value="green">สีเขียว</option>
+            <option value="orange">สีส้ม</option>
+            <option value="blue">สีน้ำเงิน</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="pointsDeltaInput" class="block text-xs text-slate-400 mb-1.5">คะแนนที่เพิ่ม / ลด (ใส่เครื่องหมาย - เพื่อลด)</label>
+          <input id="pointsDeltaInput" type="number" step="1" value="10" required class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm text-white" />
+        </div>
+
+        <div>
+          <label for="noteInput" class="block text-xs text-slate-400 mb-1.5">รายการแข่งขัน / หมายเหตุ</label>
+          <input id="noteInput" type="text" placeholder="เช่น วิ่งผลัด 4x100m" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm text-white" />
+        </div>
+
+        <button type="submit" class="w-full rounded-lg bg-emerald-600 hover:bg-emerald-500 py-2.5 px-4 text-sm font-semibold text-white transition">
+          บันทึกคะแนน
+        </button>
+      </form>
+
+      <div>
+        <h3 class="text-sm font-semibold text-slate-300 mb-3">ประวัติการบันทึกคะแนนล่าสุด</h3>
+        <div id="logsList" class="space-y-2 max-h-60 overflow-y-auto pr-1 text-xs"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getDatabase,
+      ref,
+      onValue,
+      set,
+      update,
+      push,
+      runTransaction
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyBfDRzyZTTVQY5tVS-gz9Ij9ZvriF-mvio",
+  authDomain: "score-board-50a9a.firebaseapp.com",
+  databaseURL: "https://score-board-50a9a-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "score-board-50a9a",
+  storageBucket: "score-board-50a9a.firebasestorage.app",
+  messagingSenderId: "564723442917",
+  appId: "1:564723442917:web:4fc24e15d57d2cb609e00c",
+  measurementId: "G-350P849XK2"
+};
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    const TEAMS = [
+      { id: "pink", name: "สีชมพู", badgeClass: "bg-pink-500/20 text-pink-300 border-pink-500/40", borderClass: "border-pink-500/50", scoreClass: "text-pink-400" },
+      { id: "green", name: "สีเขียว", badgeClass: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40", borderClass: "border-emerald-500/50", scoreClass: "text-emerald-400" },
+      { id: "orange", name: "สีส้ม", badgeClass: "bg-amber-500/20 text-amber-300 border-amber-500/40", borderClass: "border-amber-500/50", scoreClass: "text-amber-400" },
+      { id: "blue", name: "สีน้ำเงิน", badgeClass: "bg-sky-500/20 text-sky-300 border-sky-500/40", borderClass: "border-sky-500/50", scoreClass: "text-sky-400" }
+    ];
+
+    const scoresRef = ref(db, "sportsDay/scores");
+    const logsRef = ref(db, "sportsDay/logs");
+
+    const dbStatusBadge = document.getElementById("dbStatusBadge");
+    const toggleTvBtn = document.getElementById("toggleTvBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const loginSection = document.getElementById("loginSection");
+    const loginForm = document.getElementById("loginForm");
+    const emailInput = document.getElementById("emailInput");
+    const passwordInput = document.getElementById("passwordInput");
+    const togglePasswordBtn = document.getElementById("togglePasswordBtn");
+    const loginSubmitBtn = document.getElementById("loginSubmitBtn");
+    const loginErrorMsg = document.getElementById("loginErrorMsg");
+    const adminControlsSection = document.getElementById("adminControlsSection");
+    const loggedInUserText = document.getElementById("loggedInUserText");
+    const teamsGrid = document.getElementById("teamsGrid");
+    const lastUpdatedText = document.getElementById("lastUpdatedText");
+    const scoreAdjustForm = document.getElementById("scoreAdjustForm");
+    const teamSelect = document.getElementById("teamSelect");
+    const pointsDeltaInput = document.getElementById("pointsDeltaInput");
+    const noteInput = document.getElementById("noteInput");
+    const logsList = document.getElementById("logsList");
+    const resetAllBtn = document.getElementById("resetAllBtn");
+
+    let currentUser = null;
+    let isTvMode = false;
+    let latestScores = { pink: 0, green: 0, orange: 0, blue: 0 };
+
+    function setConnectedStatus(ok, text) {
+      if (ok) {
+        dbStatusBadge.className = "inline-flex items-center gap-2 rounded-full bg-emerald-950 border border-emerald-700/60 px-3 py-1.5 text-xs font-medium text-emerald-300";
+        dbStatusBadge.innerHTML = `<span class="h-2 w-2 rounded-full bg-emerald-400"></span>${text}`;
+      } else {
+        dbStatusBadge.className = "inline-flex items-center gap-2 rounded-full bg-rose-950 border border-rose-700/60 px-3 py-1.5 text-xs font-medium text-rose-300";
+        dbStatusBadge.innerHTML = `<span class="h-2 w-2 rounded-full bg-rose-400"></span>${text}`;
+      }
+    }
+
+    function updateLayoutVisibility() {
+      if (isTvMode) {
+        loginSection.classList.add("hidden");
+        adminControlsSection.classList.add("hidden");
+        toggleTvBtn.textContent = "ออกจากโหมดจอทีวี";
+      } else {
+        toggleTvBtn.textContent = "เปิดจอทีวี";
+        if (currentUser) {
+          loginSection.classList.add("hidden");
+          adminControlsSection.classList.remove("hidden");
+          logoutBtn.classList.remove("hidden");
+          loggedInUserText.textContent = `เข้าสู่ระบบแล้ว: ${currentUser.email}`;
+        } else {
+          loginSection.classList.remove("hidden");
+          adminControlsSection.classList.add("hidden");
+          logoutBtn.classList.add("hidden");
+        }
+      }
+    }
+
+    function renderScoreboard(scores) {
+      const sortedTeams = [...TEAMS].sort((a, b) => (scores[b.id] ?? 0) - (scores[a.id] ?? 0));
+      teamsGrid.innerHTML = sortedTeams.map((team, idx) => {
+        const score = scores[team.id] ?? 0;
+        const quickButtons = (!isTvMode && currentUser)
+          ? `<div class="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-center gap-2">
+               <button type="button" data-quick-team="${team.id}" data-quick-delta="-5" class="rounded bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-xs text-slate-200">-5</button>
+               <button type="button" data-quick-team="${team.id}" data-quick-delta="5" class="rounded bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-xs text-slate-200">+5</button>
+               <button type="button" data-quick-team="${team.id}" data-quick-delta="10" class="rounded bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-xs text-slate-200">+10</button>
+             </div>`
+          : "";
+
+        return `
+          <div class="rounded-2xl bg-slate-900/90 border ${team.borderClass} p-6 text-center shadow-xl">
+            <div class="flex items-center justify-between mb-3">
+              <span class="text-xs font-semibold text-slate-400">อันดับ #${idx + 1}</span>
+              <span class="rounded-full border px-3 py-0.5 text-xs font-semibold ${team.badgeClass}">${team.name}</span>
+            </div>
+            <div class="${isTvMode ? "text-6xl md:text-7xl" : "text-5xl"} font-extrabold tracking-tight ${team.scoreClass}">
+              ${score.toLocaleString()}
+            </div>
+            <div class="mt-1 text-xs text-slate-400">คะแนนรวม</div>
+            ${quickButtons}
+          </div>
+        `;
+      }).join("");
+
+      document.querySelectorAll("[data-quick-team]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const teamId = btn.getAttribute("data-quick-team");
+          const delta = Number(btn.getAttribute("data-quick-delta"));
+          await applyScoreChange(teamId, delta, "ปรับคะแนนด่วน");
+        });
+      });
+    }
+
+    async function applyScoreChange(teamId, delta, note = "") {
+      if (!currentUser) {
+        alert("กรุณาเข้าสู่ระบบกรรมการก่อนบันทึกคะแนน");
+        return;
+      }
+      if (!Number.isFinite(delta) || delta === 0) return;
+
+      const teamObj = TEAMS.find((t) => t.id === teamId);
+      const teamRef = ref(db, `sportsDay/scores/${teamId}`);
+
+      await runTransaction(teamRef, (currentValue) => {
+        const base = Number(currentValue) || 0;
+        return base + delta;
+      });
+
+      await push(logsRef, {
+        teamId,
+        teamName: teamObj ? teamObj.name : teamId,
+        delta,
+        note: note.trim(),
+        by: currentUser.email,
+        timestamp: Date.now()
+      });
+    }
+
+    togglePasswordBtn.addEventListener("click", () => {
+      const isPass = passwordInput.type === "password";
+      passwordInput.type = isPass ? "text" : "password";
+      togglePasswordBtn.textContent = isPass ? "ซ่อน" : "ดู";
+    });
+
+    toggleTvBtn.addEventListener("click", () => {
+      isTvMode = !isTvMode;
+      updateLayoutVisibility();
+      renderScoreboard(latestScores);
+    });
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      loginErrorMsg.textContent = "";
+      loginSubmitBtn.disabled = true;
+      loginSubmitBtn.textContent = "กำลังเข้าสู่ระบบ...";
+
+      try {
+        await signInWithEmailAndPassword(auth, emailInput.value.trim(), passwordInput.value);
+      } catch (err) {
+        console.error(err);
+        loginErrorMsg.textContent = "อีเมลหรือรหัสผ่านไม่ถูกต้อง หรือยังไม่ได้เปิดใช้งาน Email/Password ใน Firebase Auth";
+      } finally {
+        loginSubmitBtn.disabled = false;
+        loginSubmitBtn.textContent = "เข้าสู่ระบบ";
+      }
+    });
+
+    logoutBtn.addEventListener("click", async () => {
+      await signOut(auth);
+    });
+
+    scoreAdjustForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const teamId = teamSelect.value;
+      const delta = Number(pointsDeltaInput.value);
+      const note = noteInput.value;
+
+      try {
+        await applyScoreChange(teamId, delta, note);
+        noteInput.value = "";
+      } catch (err) {
+        console.error(err);
+        alert("บันทึกคะแนนไม่สำเร็จ กรุณาตรวจสอบ Realtime Database Rules");
+      }
+    });
+
+    resetAllBtn.addEventListener("click", async () => {
+      if (!currentUser) return;
+      const confirmed = confirm("ยืนยันรีเซ็ตคะแนนทุกสีกลับเป็น 0 ทั้งหมดใช่หรือไม่?");
+      if (!confirmed) return;
+
+      await set(scoresRef, { pink: 0, green: 0, orange: 0, blue: 0 });
+      await push(logsRef, {
+        teamId: "all",
+        teamName: "ทุกสี",
+        delta: 0,
+        note: "รีเซ็ตคะแนนทั้งหมดเป็น 0",
+        by: currentUser.email,
+        timestamp: Date.now()
+      });
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      updateLayoutVisibility();
+      renderScoreboard(latestScores);
+    });
+
+    onValue(
+      scoresRef,
+      (snapshot) => {
+        setConnectedStatus(true, "เชื่อมต่อแล้ว");
+        const val = snapshot.val();
+        if (!val) {
+          latestScores = { pink: 0, green: 0, orange: 0, blue: 0 };
+          if (currentUser) {
+            update(scoresRef, latestScores).catch(() => {});
+          }
+        } else {
+          latestScores = {
+            pink: Number(val.pink) || 0,
+            green: Number(val.green) || 0,
+            orange: Number(val.orange) || 0,
+            blue: Number(val.blue) || 0
+          };
+        }
+        renderScoreboard(latestScores);
+        lastUpdatedText.textContent = `อัปเดตล่าสุด: ${new Date().toLocaleTimeString("th-TH")}`;
+      },
+      (err) => {
+        console.error(err);
+        setConnectedStatus(false, "เชื่อมต่อฐานข้อมูลไม่ได้");
+      }
+    );
+
+    onValue(logsRef, (snapshot) => {
+      const val = snapshot.val();
+      if (!val) {
+        logsList.innerHTML = `<div class="text-slate-500">ยังไม่มีประวัติการบันทึกคะแนน</div>`;
+        return;
+      }
+      const items = Object.values(val)
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+        .slice(0, 15);
+
+      logsList.innerHTML = items.map((item) => {
+        const sign = item.delta > 0 ? `+${item.delta}` : `${item.delta}`;
+        const timeStr = item.timestamp ? new Date(item.timestamp).toLocaleTimeString("th-TH") : "";
+        return `
+          <div class="flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2">
+            <div>
+              <span class="font-semibold text-white">${item.teamName || ""}</span>
+              <span class="ml-2 font-bold ${item.delta >= 0 ? "text-emerald-400" : "text-rose-400"}">${sign}</span>
+              ${item.note ? `<span class="ml-2 text-slate-400">— ${item.note}</span>` : ""}
+            </div>
+            <span class="text-slate-500">${timeStr}</span>
+          </div>
+        `;
+      }).join("");
+    });
+
+    renderScoreboard(latestScores);
+  </script>
+</body>
+</html>
